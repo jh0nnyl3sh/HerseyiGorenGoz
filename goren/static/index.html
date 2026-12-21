@@ -23,7 +23,7 @@
 <body>
 <h1>HerseyiGorenGoz</h1>
 <form id="form">
-  <input id="target" aria-label="Hedef" placeholder="example.com veya 8.8.8.8" required autofocus>
+  <input id="target" aria-label="Hedef" placeholder="example.com, 8.8.8.8 veya @kullaniciadi" required autofocus>
   <button id="button">Tara</button>
 </form>
 <p id="status" role="status"></p>
@@ -50,7 +50,16 @@ function render(result) {
   const table = el("table");
   for (const f of result.findings) {
     const row = el("tr");
-    row.append(el("td", f.type), el("td", f.value), el("td", f.detail));
+    const value = el("td");
+    // Yalnızca http(s) bağlantı olur; "javascript:" gibi adresler düz metin kalır.
+    if (/^https?:\/\//.test(f.value)) {
+      const link = el("a", f.value);
+      link.href = f.value;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      value.append(link);
+    } else value.textContent = f.value;
+    row.append(el("td", f.type), value, el("td", f.detail));
     table.append(row);
   }
   section.append(table);
@@ -62,7 +71,7 @@ $("form").addEventListener("submit", async event => {
   $("button").disabled = true;
   $("results").replaceChildren();
   $("status").className = "";
-  $("status").textContent = "Taranıyor… crt.sh bazen bir dakikayı bulabilir.";
+  $("status").textContent = "Taranıyor… Bir iki dakika sürebilir.";
   try {
     const response = await fetch("/api/scan?" + new URLSearchParams({ target: $("target").value }));
     const data = await response.json();

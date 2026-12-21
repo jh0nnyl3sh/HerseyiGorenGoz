@@ -1,4 +1,9 @@
-"""Komut satırı:  python -m goren example.com   |   python -m goren web"""
+"""Kullanım:
+  python -m goren example.com     domain veya IP
+  python -m goren kullaniciadi    kullanıcı adı
+  python -m goren "@ahmet.y"      nokta içeren kullanıcı adı (PowerShell'de tırnak şart)
+  python -m goren web             web arayüzü: http://127.0.0.1:8000
+"""
 
 import asyncio
 import sys
