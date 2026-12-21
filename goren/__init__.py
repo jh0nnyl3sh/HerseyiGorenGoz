@@ -1,0 +1,1 @@
+"""HerseyiGorenGoz: kişisel OSINT aracı."""

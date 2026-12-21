@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HerseyiGorenGoz</title>
+<style>
+  :root { color-scheme: light dark; --line: light-dark(#d5d9de, #353b43); --muted: light-dark(#59636e, #9aa4af); --error: light-dark(#b42318, #ff8a7a); }
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px 16px; }
+  h1 { font-size: 22px; }
+  h2 { font-size: 16px; margin: 28px 0 6px; }
+  h2 small, #status { color: var(--muted); font-weight: normal; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; min-width: 0; }
+  input, button { font: inherit; padding: 8px 12px; }
+  table { width: 100%; border-collapse: collapse; }
+  td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere; }
+  td:first-child { width: 130px; color: var(--muted); }
+  td:nth-child(2) { font-family: ui-monospace, Consolas, monospace; }
+  .error { color: var(--error); }
+</style>
+</head>
+<body>
+<h1>HerseyiGorenGoz</h1>
+<form id="form">
+  <input id="target" aria-label="Hedef" placeholder="example.com veya 8.8.8.8" required autofocus>
+  <button id="button">Tara</button>
+</form>
+<p id="status" role="status"></p>
+<main id="results"></main>
+<script>
+const $ = id => document.getElementById(id);
+
+// Sonuçlar dış kaynaklardan gelir ve güvenilmezdir (ör. TXT kaydına <script>
+// yazılabilir). innerHTML yerine textContent kullanmak XSS'i önler.
+function el(tag, text, cls) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (cls) node.className = cls;
+  return node;
+}
+
+function render(result) {
+  const section = el("section");
+  const title = el("h2", result.description + " ");
+  title.append(el("small", `${result.findings.length} bulgu, ${result.seconds} sn`));
+  section.append(title);
+  if (result.error) section.append(el("p", result.error, "error"));
+  else if (!result.findings.length) section.append(el("p", "Sonuç yok"));
+  const table = el("table");
+  for (const f of result.findings) {
+    const row = el("tr");
+    row.append(el("td", f.type), el("td", f.value), el("td", f.detail));
+    table.append(row);
+  }
+  section.append(table);
+  return section;
+}
+
+$("form").addEventListener("submit", async event => {
+  event.preventDefault();
+  $("button").disabled = true;
+  $("results").replaceChildren();
+  $("status").className = "";
+  $("status").textContent = "Taranıyor… crt.sh bazen bir dakikayı bulabilir.";
+  try {
+    const response = await fetch("/api/scan?" + new URLSearchParams({ target: $("target").value }));
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.detail);
+    $("status").textContent = `Hedef: ${data.target.value} (${data.target.kind})`;
+    $("results").append(...data.results.map(render));
+  } catch (error) {
+    $("status").className = "error";
+    $("status").textContent = error.message;
+  } finally {
+    $("button").disabled = false;
+  }
+});
+</script>
+</body>
+</html>
