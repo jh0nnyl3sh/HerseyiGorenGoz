@@ -383,3 +383,43 @@ def test_myip_endpoint(web, monkeypatch):
 
     monkeypatch.setattr(live, "fetch", fake_fetch)
     assert web.get("/api/myip").json() == {"ip": "203.0.113.9"}
+
+
+@pytest.mark.parametrize(
+    "raw, value",
+    [("Ahmet Yılmaz", "Ahmet Yılmaz"), ("  Ayşe   Demir ", "Ayşe Demir"),
+     ("Mehmet Can Öztürk", "Mehmet Can Öztürk"), ("o'brien mctavish", "o'brien mctavish")],
+)
+def test_name_targets(raw, value):
+    assert parse_target(raw) == Target("name", value)
+
+
+@pytest.mark.parametrize("raw", ["a b", "123 456", "x"])
+def test_single_letters_or_numbers_are_not_names(raw):
+    target = None
+    try:
+        target = parse_target(raw)
+    except ValueError:
+        pass
+    assert target is None or target.kind != "name"
+
+
+def test_username_candidates_from_name():
+    from goren.modules.person import usernames
+    cands = usernames("Ahmet Yılmaz")
+    assert "ahmetyilmaz" in cands and "ahmet.yilmaz" in cands
+    assert "ayilmaz" in cands and "yilmazahmet" in cands
+    assert all(2 <= len(c) <= 30 for c in cands)
+
+
+def test_name_modules_build_links_and_pivots():
+    from goren.modules.person import name_links, name_usernames
+    links = asyncio.run(name_links(Target("name", "Ahmet Yılmaz"), None))
+    urls = [f.url for f in links if f.url]
+    assert any("google.com" in u for u in urls) and any("linkedin.com" in u for u in urls)
+    assert all(u.startswith("https://") for u in urls)
+    assert any(f.status == "warn" for f in links)  # "aynı ad aynı kişi değil" uyarısı
+
+    pivots = [f.pivot for f in asyncio.run(name_usernames(Target("name", "Ahmet Yılmaz"), None))]
+    assert "ahmetyilmaz" in pivots
+    assert "@ahmet.yilmaz" in pivots  # noktalı adlar @ ile kullanıcı adı olarak taranır

@@ -71,4 +71,4 @@ export const marks = {
 };
 
 export const formatDate = iso => new Date(iso).toLocaleString("tr-TR", { dateStyle: "medium", timeStyle: "short" });
-export const KINDS = { domain: "Domain", ip: "IP", username: "Kullanıcı adı", email: "E-posta", phone: "Telefon" };
+export const KINDS = { domain: "Domain", ip: "IP", username: "Kullanıcı adı", email: "E-posta", phone: "Telefon", name: "Ad soyad" };

@@ -11,12 +11,16 @@ import phonenumbers
 USERNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{1,39}")
 EMAIL_LOCAL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
 PHONE = re.compile(r"\+?[\d\s()-]{10,25}")
+# Ad soyad: en az 2 harfli, 2–4 kelime. Rakam ve tek harfli kelimeleri almaz, böylece
+# "a b" ya da telefon gibi girdiler ada benzemez.
+_NAME_WORD = r"[^\W\d_](?:['.\-]?[^\W\d_])+"
+NAME = re.compile(rf"{_NAME_WORD}(?:\s+{_NAME_WORD}){{1,3}}")
 DEFAULT_REGION = "TR"  # Ülke kodu yazılmayan telefonlar için.
 
 
 @dataclass(frozen=True)
 class Target:
-    kind: str  # "domain", "ip", "username", "email" veya "phone"
+    kind: str  # "domain", "ip", "username", "email", "phone" veya "name"
     value: str
 
 
@@ -69,6 +73,9 @@ def parse_target(raw: str) -> Target:
 
     if USERNAME.fullmatch(text) and "." not in text:
         return Target("username", text)
+
+    if " " in text and NAME.fullmatch(text):
+        return Target("name", " ".join(text.split()))
 
     try:
         # urlsplit host kısmını ancak "//" görürse ayırır.

@@ -46,7 +46,8 @@ async def protect(request: Request, call_next):
     response = await call_next(request)
     response.headers["Content-Security-Policy"] = CSP
     response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Cache-Control"] = "no-cache"
+    # Statik dosyalar (css/js) önbelleğe alınmasın ki her değişiklik anında görünsün.
+    response.headers["Cache-Control"] = "no-store" if request.url.path.startswith("/static") else "no-cache"
     return response
 
 
