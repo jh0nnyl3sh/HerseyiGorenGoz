@@ -4,87 +4,97 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>HerseyiGorenGoz</title>
-<style>
-  :root { color-scheme: light dark; --line: light-dark(#d5d9de, #353b43); --muted: light-dark(#59636e, #9aa4af); --error: light-dark(#b42318, #ff8a7a); }
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 960px; margin: 0 auto; padding: 24px 16px; }
-  h1 { font-size: 22px; }
-  h2 { font-size: 16px; margin: 28px 0 6px; }
-  h2 small, #status { color: var(--muted); font-weight: normal; }
-  form { display: flex; gap: 8px; }
-  input { flex: 1; min-width: 0; }
-  input, button { font: inherit; padding: 8px 12px; }
-  table { width: 100%; border-collapse: collapse; }
-  td { border-top: 1px solid var(--line); padding: 5px 8px 5px 0; vertical-align: top; overflow-wrap: anywhere; }
-  td:first-child { width: 130px; color: var(--muted); }
-  td:nth-child(2) { font-family: ui-monospace, Consolas, monospace; }
-  .error { color: var(--error); }
-</style>
+<link rel="icon" href="/static/eye.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/vendor/leaflet.css">
+<link rel="stylesheet" href="/static/app.css">
+<script src="/static/vendor/leaflet.js" defer></script>
+<script src="/static/vendor/cytoscape.min.js" defer></script>
+<script src="/static/js/app.js" type="module"></script>
 </head>
 <body>
-<h1>HerseyiGorenGoz</h1>
-<form id="form">
-  <input id="target" aria-label="Hedef" placeholder="example.com, 8.8.8.8 veya @kullaniciadi" required autofocus>
-  <button id="button">Tara</button>
-</form>
-<p id="status" role="status"></p>
-<main id="results"></main>
-<script>
-const $ = id => document.getElementById(id);
+<header class="bar">
+  <a class="brand" href="#ara"><img src="/static/eye.svg" alt="" width="28" height="28">HerseyiGorenGoz</a>
+  <nav aria-label="Bölümler">
+    <a href="#ara">Ara</a>
+    <a href="#izim">Ayak izim</a>
+    <a href="#harita">Harita</a>
+    <a href="#gecmis">Geçmiş</a>
+  </nav>
+</header>
 
-// Sonuçlar dış kaynaklardan gelir ve güvenilmezdir (ör. TXT kaydına <script>
-// yazılabilir). innerHTML yerine textContent kullanmak XSS'i önler.
-function el(tag, text, cls) {
-  const node = document.createElement(tag);
-  if (text !== undefined) node.textContent = text;
-  if (cls) node.className = cls;
-  return node;
-}
+<main>
+  <section id="ara" class="view">
+    <div class="hero">
+      <svg id="eye" viewBox="0 0 200 200" aria-hidden="true">
+        <circle class="e1" cx="100" cy="100" r="98"/>
+        <circle class="e2" cx="100" cy="100" r="62"/>
+        <g id="pupil"><circle class="e3" cx="100" cy="100" r="38"/><circle class="e4" cx="100" cy="100" r="18"/></g>
+      </svg>
+      <div>
+        <h1>Kimi, neyi arıyorsun?</h1>
+        <form id="search-form" class="search">
+          <input id="target" aria-label="Hedef" autocomplete="off" spellcheck="false" placeholder="ad@example.com" required>
+          <button>Tara</button>
+        </form>
+        <p class="hint">E-posta, telefon, kullanıcı adı, domain veya IP yaz. Kullanıcı adında nokta varsa başına @ koy.</p>
+      </div>
+    </div>
+    <div id="search-output" aria-live="polite"></div>
+  </section>
 
-function render(result) {
-  const section = el("section");
-  const title = el("h2", result.description + " ");
-  title.append(el("small", `${result.findings.length} bulgu, ${result.seconds} sn`));
-  section.append(title);
-  if (result.error) section.append(el("p", result.error, "error"));
-  else if (!result.findings.length) section.append(el("p", "Sonuç yok"));
-  const table = el("table");
-  for (const f of result.findings) {
-    const row = el("tr");
-    const value = el("td");
-    // Yalnızca http(s) bağlantı olur; "javascript:" gibi adresler düz metin kalır.
-    if (/^https?:\/\//.test(f.value)) {
-      const link = el("a", f.value);
-      link.href = f.value;
-      link.target = "_blank";
-      link.rel = "noopener noreferrer";
-      value.append(link);
-    } else value.textContent = f.value;
-    row.append(el("td", f.type), value, el("td", f.detail));
-    table.append(row);
-  }
-  section.append(table);
-  return section;
-}
+  <section id="izim" class="view" hidden>
+    <h1>Dijital ayak izim</h1>
+    <p class="lead">Kendi bilgilerini gir. Nerede hesabın olduğunu ve hangi sızıntılarda geçtiğini bulup bir silme planı çıkarayım.</p>
+    <form id="footprint-form" class="fields">
+      <label>E-posta adreslerin <input name="emails" placeholder="ad@example.com, eski@example.com" autocomplete="off"></label>
+      <label>Kullanıcı adların <input name="usernames" placeholder="ahmet, ahmet.y" autocomplete="off" spellcheck="false"></label>
+      <button>Planımı çıkar</button>
+    </form>
+    <div id="footprint-output" aria-live="polite"></div>
 
-$("form").addEventListener("submit", async event => {
-  event.preventDefault();
-  $("button").disabled = true;
-  $("results").replaceChildren();
-  $("status").className = "";
-  $("status").textContent = "Taranıyor… Bir iki dakika sürebilir.";
-  try {
-    const response = await fetch("/api/scan?" + new URLSearchParams({ target: $("target").value }));
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.detail);
-    $("status").textContent = `Hedef: ${data.target.value} (${data.target.kind})`;
-    $("results").append(...data.results.map(render));
-  } catch (error) {
-    $("status").className = "error";
-    $("status").textContent = error.message;
-  } finally {
-    $("button").disabled = false;
-  }
-});
-</script>
+    <h2>Parolam sızmış mı?</h2>
+    <p>Parolan bu sayfadan çıkmaz. Tarayıcın özetini (SHA-1) hesaplar ve kontrol servisine yalnızca ilk 5 karakterini gönderir.</p>
+    <form id="password-form" class="search small">
+      <input id="password" type="password" aria-label="Parola" autocomplete="off" required>
+      <button>Kontrol et</button>
+    </form>
+    <p id="password-result" role="status"></p>
+
+    <h2>Bir hesabı nasıl silerim?</h2>
+    <form id="guide-form" class="search small">
+      <input id="guide-query" aria-label="Site adı" placeholder="Site adı, ör. instagram" autocomplete="off" required>
+      <button>Bul</button>
+    </form>
+    <div id="guide-output" aria-live="polite"></div>
+
+    <h2>Silme dilekçesi</h2>
+    <p>Hesabını kapatamadığın veya verini silmeyen şirketler için. Yazdıkların kaydedilmez.</p>
+    <form id="letter-form" class="fields">
+      <label>Şirket <input name="company" required></label>
+      <label>Adın soyadın <input name="name" autocomplete="name" required></label>
+      <label>Şirkette kayıtlı e-postan <input name="email" type="email" autocomplete="email" required></label>
+      <label>Dayanak
+        <select name="law"><option value="kvkk">Türkiye (KVKK)</option><option value="gdpr">Avrupa Birliği (GDPR, İngilizce)</option></select>
+      </label>
+      <button>Dilekçeyi hazırla</button>
+    </form>
+    <div id="letter-output"></div>
+
+    <h2>Genel temizlik listesi</h2>
+    <ul id="checklist" class="checklist"></ul>
+  </section>
+
+  <section id="harita" class="view" hidden>
+    <h1 class="sr">Canlı harita</h1>
+    <div id="map"></div>
+    <div id="layers" class="layers"></div>
+  </section>
+
+  <section id="gecmis" class="view" hidden>
+    <h1>Geçmiş</h1>
+    <p class="lead">Taramalar yalnızca bu bilgisayarda, proje klasöründeki gecmis.db dosyasında durur.</p>
+    <div id="history-output"></div>
+  </section>
+</main>
 </body>
 </html>

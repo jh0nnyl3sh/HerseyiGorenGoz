@@ -30,6 +30,8 @@ def parse_rdap(data: dict) -> list[Finding]:
         if name := _entity_name(entity):
             findings.append(Finding("Kurum/kişi", name, ", ".join(entity.get("roles", []))))
     for event in data.get("events", []):
+        if event.get("eventAction") == "last update of RDAP database":
+            continue  # Hedefle ilgisiz ve her taramada değişir.
         findings.append(Finding("Tarih", event.get("eventDate", ""), event.get("eventAction", "")))
     for server in data.get("nameservers", []):
         findings.append(Finding("Ad sunucusu", server.get("ldhName", "")))

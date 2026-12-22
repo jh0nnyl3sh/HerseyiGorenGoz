@@ -8,7 +8,7 @@ import asyncio
 import json
 import secrets
 from pathlib import Path
-from urllib.parse import urljoin
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 
@@ -133,14 +133,17 @@ async def username_search(target, client):
     found = sorted((s for s, state in zip(sites, states) if state), key=order)
     unknown = sorted((s for s, state in zip(sites, states) if state is None), key=order)
 
-    findings = [Finding(s["name"], profile_url(s, name), s["cat"]) for s in found]
+    def finding(site: str, url: str, detail: str, status: str) -> Finding:
+        return Finding(site, url, detail, status, url, urlsplit(url).hostname or "")
+
+    findings = [finding(s["name"], profile_url(s, name), s["cat"], "found") for s in found]
     findings += [
-        Finding(s["name"], profile_url(s, name), "doğrulanamadı, elle kontrol et")
+        finding(s["name"], profile_url(s, name), "doğrulanamadı, elle kontrol et", "check")
         for s in unknown
         if s["name"] in rank
     ]
     findings += [
-        Finding(site, url.replace("{account}", name), "otomatik kontrol yok, elle kontrol et")
+        finding(site, url.replace("{account}", name), "otomatik kontrol yok", "check")
         for site, url in MANUAL.items()
     ]
     findings.append(

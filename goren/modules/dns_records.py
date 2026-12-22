@@ -12,7 +12,16 @@ from goren.core import Finding, ModuleError, module
 RECORD_TYPES = ["A", "AAAA", "CNAME", "MX", "NS", "TXT", "SOA", "CAA"]
 
 
-async def _query(name, record_type: str) -> list[str]:
+def _pivot(record_type: str, value: str) -> str:
+    """Kayıt başka bir IP ya da sunucuyu gösteriyorsa onu yeni hedef olarak döndürür."""
+    if record_type in ("A", "AAAA"):
+        return value
+    if record_type in ("CNAME", "NS", "MX", "PTR"):
+        return value.split()[-1].rstrip(".")
+    return ""
+
+
+async def query(name, record_type: str) -> list[str]:
     try:
         answer = await dns.asyncresolver.resolve(name, record_type, lifetime=8)
     except (dns.resolver.NoAnswer, dns.resolver.NXDOMAIN):
@@ -27,7 +36,7 @@ async def dns_records(target, client):
     queries.append(("DMARC", f"_dmarc.{target.value}", "TXT"))
 
     answers = await asyncio.gather(
-        *(_query(name, rtype) for _, name, rtype in queries), return_exceptions=True
+        *(query(name, rtype) for _, name, rtype in queries), return_exceptions=True
     )
 
     findings, failed = [], []
@@ -37,16 +46,16 @@ async def dns_records(target, client):
         elif isinstance(answer, BaseException):
             raise answer
         else:
-            findings += [Finding(label, value) for value in sorted(answer)]
+            findings += [Finding(label, v, pivot=_pivot(label, v)) for v in sorted(answer)]
 
     if failed and not findings:
         raise ModuleError("DNS sunucusu sorguları yanıtlamadı")
     if failed:
-        findings.append(Finding("Uyarı", "Yanıtsız sorgular: " + ", ".join(failed)))
+        findings.append(Finding("Uyarı", "Yanıtsız sorgular: " + ", ".join(failed), status="warn"))
     return findings
 
 
 @module("reverse_dns", "Ters DNS (PTR)", {"ip"})
 async def reverse_dns(target, client):
     name = dns.reversename.from_address(target.value)
-    return [Finding("PTR", value) for value in await _query(name, "PTR")]
+    return [Finding("PTR", v, pivot=_pivot("PTR", v)) for v in await query(name, "PTR")]

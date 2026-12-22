@@ -6,55 +6,76 @@ from dataclasses import dataclass
 from urllib.parse import urlsplit
 
 import idna
+import phonenumbers
 
 USERNAME = re.compile(r"[A-Za-z0-9_][A-Za-z0-9._-]{1,39}")
+EMAIL_LOCAL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~-]+(\.[a-z0-9!#$%&'*+/=?^_`{|}~-]+)*")
+PHONE = re.compile(r"\+?[\d\s()-]{10,25}")
+DEFAULT_REGION = "TR"  # Ülke kodu yazılmayan telefonlar için.
 
 
 @dataclass(frozen=True)
 class Target:
-    kind: str  # "domain", "ip" veya "username"
+    kind: str  # "domain", "ip", "username", "email" veya "phone"
     value: str
 
 
+def _domain(host: str, raw: str) -> str:
+    try:
+        # Türkçe karakterli alan adlarını DNS'in anladığı biçime (xn--...) çevirir.
+        domain = idna.encode(host.rstrip("."), uts46=True).decode("ascii")
+    except idna.IDNAError:
+        raise ValueError(f"Geçersiz hedef: {raw!r}") from None
+    if "." not in domain or domain.rsplit(".", 1)[1].isdigit():
+        raise ValueError(f"Tanınmayan hedef: {raw!r}")
+    return domain
+
+
 def parse_target(raw: str) -> Target:
-    """'https://Example.com/yol' -> domain example.com, '8.8.8.8' -> ip 8.8.8.8
-    'ahmet' veya '@ahmet.y' -> username
+    """'https://Example.com/yol' -> domain, '8.8.8.8' -> ip, 'ahmet' -> username,
+    'ahmet@example.com' -> email, '0532 123 45 67' -> phone
 
     Nokta içeren kullanıcı adları domain'e benzediği için başına @ ister.
-
     Geçersiz girdide ValueError fırlatır. Bu değer daha sonra URL'lerin içine
     yazıldığı için doğrulama burada, tek yerde yapılır.
     """
     text = raw.strip()
-    if text.startswith("@") or "." not in text:
-        name = text.removeprefix("@")
-        if USERNAME.fullmatch(name):
-            return Target("username", name)
-        if text.startswith("@"):
-            raise ValueError(f"Geçersiz kullanıcı adı: {raw!r}")
-
     try:
         return Target("ip", str(ipaddress.ip_address(text)))
     except ValueError:
-        pass  # IP değil, domain ya da URL olabilir
+        pass
+
+    if text.startswith("@"):
+        if USERNAME.fullmatch(text[1:]):
+            return Target("username", text[1:])
+        raise ValueError(f"Geçersiz kullanıcı adı: {raw!r}")
+
+    if "@" in text and "/" not in text:
+        local, _, host = text.lower().rpartition("@")
+        if not EMAIL_LOCAL.fullmatch(local) or len(local) > 64:
+            raise ValueError(f"Geçersiz e-posta adresi: {raw!r}")
+        return Target("email", f"{local}@{_domain(host, raw)}")
+
+    if PHONE.fullmatch(text):
+        try:
+            number = phonenumbers.parse(text, DEFAULT_REGION)
+        except phonenumbers.NumberParseException:
+            number = None
+        if number is None or not phonenumbers.is_valid_number(number):
+            raise ValueError(f"Geçersiz telefon numarası: {raw!r}")
+        return Target(
+            "phone", phonenumbers.format_number(number, phonenumbers.PhoneNumberFormat.E164)
+        )
+
+    if USERNAME.fullmatch(text) and "." not in text:
+        return Target("username", text)
 
     try:
         # urlsplit host kısmını ancak "//" görürse ayırır.
         host = urlsplit(text if "://" in text else f"//{text}").hostname or ""
     except ValueError:
         raise ValueError(f"Geçersiz hedef: {raw!r}") from None
-
     try:
         return Target("ip", str(ipaddress.ip_address(host)))
     except ValueError:
-        pass
-
-    try:
-        # Türkçe karakterli alan adlarını DNS'in anladığı biçime (xn--...) çevirir.
-        domain = idna.encode(host.rstrip("."), uts46=True).decode("ascii")
-    except idna.IDNAError:
-        raise ValueError(f"Geçersiz hedef: {raw!r}") from None
-
-    if "." not in domain or domain.rsplit(".", 1)[1].isdigit():
-        raise ValueError(f"Geçerli bir domain, IP ya da kullanıcı adı değil: {raw!r}")
-    return Target("domain", domain)
+        return Target("domain", _domain(host, raw))

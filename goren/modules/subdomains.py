@@ -15,7 +15,7 @@ CERTSPOTTER_MAX_PAGES = 5  # Anahtarsız kullanım limitini tüketmemek için.
 def clean_names(names, domain: str) -> list[Finding]:
     """Yıldızları ve tekrarları atar, yalnızca hedefin alt alan adlarını bırakır."""
     cleaned = {name.strip().lower().removeprefix("*.") for name in names}
-    return [Finding("Alt alan adı", n) for n in sorted(cleaned) if n.endswith("." + domain)]
+    return [Finding("Alt alan adı", n, pivot=n) for n in sorted(cleaned) if n.endswith("." + domain)]
 
 
 @module("crtsh", "Alt alan adları (crt.sh)", {"domain"})
@@ -41,7 +41,7 @@ async def certspotter(target, client):
     for page in range(CERTSPOTTER_MAX_PAGES):
         response = await client.get("https://api.certspotter.com/v1/issuances", params=params)
         if page > 0 and response.status_code == 429:
-            warning = [Finding("Uyarı", "İstek limiti doldu, liste eksik olabilir")]
+            warning = [Finding("Uyarı", "İstek limiti doldu, liste eksik olabilir", status="warn")]
             break
         response.raise_for_status()
         rows = response.json()
@@ -50,5 +50,6 @@ async def certspotter(target, client):
         names += [n for row in rows for n in row["dns_names"]]
         params["after"] = rows[-1]["id"]  # Sonraki sayfa buradan devam eder.
     else:
-        warning = [Finding("Uyarı", f"İlk {CERTSPOTTER_MAX_PAGES} sayfa alındı, liste eksik olabilir")]
+        text = f"İlk {CERTSPOTTER_MAX_PAGES} sayfa alındı, liste eksik olabilir"
+        warning = [Finding("Uyarı", text, status="warn")]
     return clean_names(names, target.value) + warning

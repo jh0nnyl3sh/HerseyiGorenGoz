@@ -2,7 +2,7 @@
 
 import asyncio
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass, field
 
 import httpx
@@ -17,6 +17,11 @@ class Finding:
     type: str
     value: str
     detail: str = ""
+    # "found": hesap var, "breach": sızıntı, "check": elle kontrol, "warn": uyarı
+    status: str = ""
+    url: str = ""  # İlgili sayfa
+    domain: str = ""  # Bulgunun ait olduğu site, silme rehberiyle eşleştirmek için
+    pivot: str = ""  # Yeni bir taramanın hedefi olabilecek değer
 
 
 class ModuleError(Exception):
@@ -75,12 +80,25 @@ async def run_module(mod: Module, target: Target, client: httpx.AsyncClient) -> 
     return result
 
 
-async def scan(target: Target) -> list[ModuleResult]:
-    """Hedef türüne uyan bütün modülleri aynı anda çalıştırır."""
-    selected = [m for m in MODULES.values() if target.kind in m.kinds]
+def modules_for(target: Target) -> list[Module]:
+    return [m for m in MODULES.values() if target.kind in m.kinds]
+
+
+async def scan_stream(target: Target) -> AsyncIterator[ModuleResult]:
+    """Uygun modülleri aynı anda çalıştırır, her sonucu biter bitmez verir."""
     async with httpx.AsyncClient(
         timeout=30,
         follow_redirects=True,
         headers={"User-Agent": "osint-learning-tool/0.1"},
     ) as client:
-        return await asyncio.gather(*(run_module(m, target, client) for m in selected))
+        tasks = [asyncio.create_task(run_module(m, target, client)) for m in modules_for(target)]
+        try:
+            for done in asyncio.as_completed(tasks):
+                yield await done
+        finally:
+            for task in tasks:  # Kullanıcı sayfayı kapattıysa kalan istekleri durdur.
+                task.cancel()
+
+
+async def scan(target: Target) -> list[ModuleResult]:
+    return [result async for result in scan_stream(target)]
