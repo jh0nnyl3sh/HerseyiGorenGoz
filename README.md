@@ -1,29 +1,90 @@
-# HerseyiGorenGoz
+<p align="center">
+  <img src="docs/banner.svg" alt="HerseyiGorenGoz: Açık kaynaklarda ne var, gör. Kendi izini sil." width="100%">
+</p>
 
-Kişisel kullanım ve öğrenme amaçlı OSINT aracı. Kendi bilgisayarında çalışan bir web
-sitesidir, API anahtarı istemez.
+<p align="center">
+  <img src="https://img.shields.io/badge/Python-3.11%2B-1237a8" alt="Python 3.11 ve üzeri">
+  <img src="https://img.shields.io/badge/API_anahtarı-gerekmez-4fb3e8" alt="API anahtarı gerekmez">
+  <img src="https://img.shields.io/badge/Çalıştığı_yer-kendi_bilgisayarın-0b1430" alt="Kendi bilgisayarında çalışır">
+</p>
 
-- **Ara:** e-posta, telefon, kullanıcı adı, domain ve IP; sonuçlar liste ve ilişki grafiği olarak
-- **Ayak izim:** hesap ve sızıntılardan silme planı, parola kontrolü, silme rehberi, KVKK/GDPR dilekçesi
-- **Harita:** canlı uçak, uydu, gemi ve kurumların yayınladığı yol kameraları
-- **Geçmiş:** eski taramalar ve aynı hedefte neyin değiştiği
+<p align="center">
+  Kendi bilgisayarında çalışan OSINT sitesi. E-posta, telefon, kullanıcı adı, domain ve IP araştırır,<br>
+  dijital ayak izini silmen için plan çıkarır, gökyüzünü ve denizi canlı gösterir.
+</p>
 
-## Kurulum (PowerShell)
+<p align="center">
+  <a href="#kurulum">Kurulum</a> ·
+  <a href="#neler-yapıyor">Neler yapıyor</a> ·
+  <a href="#hangi-bilgi-nereye-gidiyor">Gizlilik</a> ·
+  <a href="#kendi-modülünü-yaz">Modül yaz</a>
+</p>
 
-    python -m venv .venv
-    .venv\Scripts\python -m pip install -r requirements.txt
+![Canlı harita: Türkiye çevresindeki uçaklar](docs/harita.jpg)
 
-## Kullanım
+| İlişki grafiği | Silme planı |
+|:---:|:---:|
+| ![python.org alan adının IP ve alt alan adlarıyla ilişki grafiği](docs/arama.png) | ![Sızıntılardan çıkarılan öncelikli silme planı](docs/ayak-izi.png) |
 
-    .venv\Scripts\python -m goren web             # site: http://127.0.0.1:8000
-    .venv\Scripts\python -m goren example.com     # domain veya IP
-    .venv\Scripts\python -m goren kullaniciadi    # kullanıcı adı
-    .venv\Scripts\python -m goren "@ahmet.y"      # nokta içeren ad (tırnak şart)
-    .venv\Scripts\python -m goren ad@example.com  # e-posta
-    .venv\Scripts\python -m goren 05321234567     # telefon
-    .venv\Scripts\python -m pytest                # testler
+## Kurulum
 
-## Hangi bilgi nereye gider?
+Windows PowerShell için:
+
+```powershell
+git clone https://github.com/jh0nnyl3sh/HerseyiGorenGoz.git
+cd HerseyiGorenGoz
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m goren web
+```
+
+Ardından tarayıcıda **http://127.0.0.1:8000** adresini aç.
+
+## Neler yapıyor
+
+### 🔎 Ara
+
+| Yazdığın | Bulduğu |
+|---|---|
+| **E-posta** | Geçtiği veri sızıntıları, Gravatar profili, posta sunucusu |
+| **Kullanıcı adı** | 600'den fazla sitede hesap araması |
+| **Telefon** | Ülke, bölge, hat türü, ilk operatör |
+| **Domain** | DNS, kayıt bilgisi (RDAP/WHOIS), alt alan adları |
+| **IP** | Açık portlar, olası CVE'ler, ters DNS, IP bloğunun sahibi |
+
+Bulunan IP ve sunucuları ilişki grafiğinde tıklayıp taramayı genişletebilirsin.
+
+### 🧹 Ayak izim
+
+- Hesap ve sızıntılardan, parolası sızanlar başta olmak üzere sıralı silme planı
+- 2.600'den fazla site için hesap silme rehberi
+- KVKK ve GDPR için hazır silme dilekçesi
+- Parolanı kimseye göndermeden sızıntı kontrolü
+
+### 🌍 Harita
+
+| Katman | Kapsam |
+|---|---|
+| Uçaklar | Dünya geneli |
+| Uydular | Dünya geneli, yörünge çizgisiyle |
+| Gemiler | Baltık Denizi |
+| Yol kameraları | Londra ve Finlandiya, yalnızca kurumların kendi yayınları |
+
+### 🕘 Geçmiş
+
+Eski taramaları saklar, aynı hedefte son taramadan beri neyin değiştiğini gösterir.
+
+## Komut satırı
+
+```powershell
+.venv\Scripts\python -m goren example.com      # domain veya IP
+.venv\Scripts\python -m goren kullaniciadi     # kullanıcı adı
+.venv\Scripts\python -m goren "@ahmet.y"       # nokta içeren kullanıcı adı, tırnak şart
+.venv\Scripts\python -m goren ad@example.com   # e-posta
+.venv\Scripts\python -m goren 05321234567      # telefon
+```
+
+## Hangi bilgi nereye gidiyor
 
 | Tarama | Sorgulanan yer |
 |---|---|
@@ -35,21 +96,31 @@ sitesidir, API anahtarı istemez.
 | IP | DNS, rdap.org, Shodan InternetDB |
 | Harita | Baktığın bölge adsb.lol ve OpenStreetMap'e |
 
-Web taramaları `gecmis.db` dosyasına kaydedilir. Bu dosya kişisel veri içerir ve
-`.gitignore` sayesinde repoya girmez. Komut satırı taramaları kaydedilmez.
+> [!NOTE]
+> Sitedeki taramalar yalnızca bilgisayarındaki `gecmis.db` dosyasında durur. Bu dosya kişisel
+> veri içerir ve repoya girmez. Komut satırı taramaları kaydedilmez.
 
-## Yapı
+> [!IMPORTANT]
+> Aracı kendi bilgilerin için ya da meşru bir amaçla kullan. Aynı kullanıcı adı aynı kişi demek
+> değildir, bulguları ayrıca doğrula.
 
-- `goren/targets.py`: girdiyi doğrular ve türünü bulur
-- `goren/core.py`: modülleri kaydeder ve paralel çalıştırır
-- `goren/modules/`: veri kaynakları
-- `goren/footprint.py`: silme planı ve rehberi
-- `goren/history.py`: tarama geçmişi (SQLite)
-- `goren/live.py`: harita verileri
-- `goren/web.py`, `goren/static/`: web sitesi
-- `goren/data/`: dış veri setleri ve lisansları
+## Nasıl çalışıyor
 
-## Yeni modül yazmak
+```mermaid
+flowchart LR
+    G[Yazdığın metin] --> T[targets.py<br>türünü bulur] --> C[core.py<br>modülleri paralel çalıştırır]
+    C --> M1[DNS, RDAP, alt alan adları]
+    C --> M2[Sızıntılar, Gravatar]
+    C --> M3[Kullanıcı adı]
+    C --> M4[Telefon, açık portlar]
+    M1 & M2 & M3 & M4 --> W[web.py<br>liste ve grafik]
+    W --> H[(history.py<br>geçmiş)]
+    H --> F[footprint.py<br>silme planı]
+```
+
+Harita verileri ayrı bir dosyadan, `goren/live.py` üzerinden gelir.
+
+## Kendi modülünü yaz
 
 `goren/modules/` içine bir dosya koyman yeterli, otomatik yüklenir:
 
@@ -65,7 +136,29 @@ async def ornek(target, client):              # client: httpx.AsyncClient
 
 `Finding` içindeki `pivot` alanına yeni bir hedef yazarsan sitede "Tara" düğmesi çıkar.
 
-## Veri setlerini güncellemek
+<details>
+<summary><b>Testler ve veri setlerini güncellemek</b></summary>
 
-    curl.exe -o goren/data/wmn-data.json https://raw.githubusercontent.com/WebBreacher/WhatsMyName/main/wmn-data.json
-    curl.exe -o goren/data/jdm-sites.json https://raw.githubusercontent.com/jdm-contrib/jdm/master/_data/sites.json
+```powershell
+.venv\Scripts\python -m pytest
+curl.exe -o goren/data/wmn-data.json https://raw.githubusercontent.com/WebBreacher/WhatsMyName/main/wmn-data.json
+curl.exe -o goren/data/jdm-sites.json https://raw.githubusercontent.com/jdm-contrib/jdm/master/_data/sites.json
+```
+
+</details>
+
+## Teşekkürler
+
+[WhatsMyName](https://github.com/WebBreacher/WhatsMyName) (CC BY-SA 4.0) ·
+[JustDeleteMe](https://github.com/jdm-contrib/jdm) (MIT) ·
+[XposedOrNot](https://xposedornot.com) ·
+[Pwned Passwords](https://haveibeenpwned.com/Passwords) ·
+[Shodan InternetDB](https://internetdb.shodan.io) ·
+[OpenSky Network](https://opensky-network.org) ·
+[adsb.lol](https://adsb.lol) ·
+[CelesTrak](https://celestrak.org) ·
+[Fintraffic](https://www.digitraffic.fi/en/) (CC BY 4.0) ·
+[TfL Open Data](https://tfl.gov.uk/info-for/open-data-users/) ·
+[OpenStreetMap](https://www.openstreetmap.org/copyright) ·
+[Leaflet](https://leafletjs.com) ·
+[Cytoscape.js](https://js.cytoscape.org)

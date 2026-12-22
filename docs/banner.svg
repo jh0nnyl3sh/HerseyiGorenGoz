@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 340" role="img" aria-label="HerseyiGorenGoz: açık kaynaklardan bilgi toplama ve dijital ayak izi temizleme aracı">
+  <style>
+    .title { font: 700 74px Bahnschrift, "DIN Alternate", "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #fff; }
+    .sub { font: 28px "Segoe UI", "Helvetica Neue", Arial, sans-serif; fill: #cfe0ff; }
+    .pupil { animation: look 9s ease-in-out infinite; }
+    @keyframes look {
+      0%, 18%, 100% { transform: translate(22px, 0); }
+      28%, 44% { transform: translate(-20px, 6px); }
+      54%, 68% { transform: translate(2px, -20px); }
+      78%, 90% { transform: translate(14px, 16px); }
+    }
+    @media (prefers-reduced-motion: reduce) { .pupil { animation: none; transform: translate(22px, 0); } }
+  </style>
+  <defs><clipPath id="c"><rect width="1280" height="340" rx="18"/></clipPath></defs>
+  <g clip-path="url(#c)">
+    <rect width="1280" height="340" fill="#1237a8"/>
+    <g fill="none" stroke="#4fb3e8" stroke-opacity=".22" stroke-width="2">
+      <circle cx="205" cy="170" r="190"/><circle cx="205" cy="170" r="270"/><circle cx="205" cy="170" r="370"/>
+      <circle cx="205" cy="170" r="490"/><circle cx="205" cy="170" r="630"/><circle cx="205" cy="170" r="790"/><circle cx="205" cy="170" r="970"/>
+    </g>
+    <circle cx="205" cy="170" r="128" fill="#0b1f6b"/>
+    <circle cx="205" cy="170" r="84" fill="#fff"/>
+    <g class="pupil"><circle cx="205" cy="170" r="52" fill="#4fb3e8"/><circle cx="205" cy="170" r="25" fill="#0b1430"/></g>
+    <text class="title" x="400" y="162">HerseyiGorenGoz</text>
+    <text class="sub" x="403" y="216">Açık kaynaklarda ne var, gör. Kendi izini sil.</text>
+  </g>
+</svg>
