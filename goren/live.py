@@ -1,4 +1,4 @@
-"""Canlı harita verileri: uçaklar, gemiler, uydular ve herkese açık kameralar."""
+"""Canlı harita verileri: uçaklar, gemiler ve uydular (kameralar: cameras.py)."""
 
 import asyncio
 import json
@@ -12,7 +12,8 @@ import httpx
 from sgp4 import omm
 from sgp4.api import Satrec, jday
 
-HEADERS = {"User-Agent": "osint-learning-tool/0.1", "Digitraffic-User": "osint-learning-tool"}
+HEADERS = {"User-Agent": "osint-learning-tool/0.1", "Digitraffic-User": "osint-learning-tool",
+           "Accept": "application/json, */*;q=0.5"}  # fmt: skip
 CACHE_DIR = Path(__file__).parent.parent / ".cache"
 RETRY_AFTER = 30  # Hata veren kaynağı en erken bu kadar saniye sonra yeniden dene.
 SATELLITE_GROUPS = {"stations", "visual", "weather", "gps-ops", "galileo", "science"}
@@ -23,11 +24,19 @@ class LiveError(Exception):
     pass
 
 
-async def fetch(url: str, **params):
+async def _get(url: str, params: dict | None = None) -> httpx.Response:
     async with httpx.AsyncClient(timeout=30, headers=HEADERS, follow_redirects=True) as client:
         response = await client.get(url, params=params)
         response.raise_for_status()
-        return response.json()
+        return response
+
+
+async def fetch(url: str, **params):
+    return (await _get(url, params or None)).json()
+
+
+async def fetch_text(url: str) -> str:
+    return (await _get(url)).content.decode("utf-8-sig")
 
 
 class Cache:
@@ -50,7 +59,7 @@ class Cache:
                     self._items[key] = (time.monotonic(), value)
                     self._failed.pop(key, None)
                     return value
-                except (httpx.HTTPError, ValueError, KeyError, TypeError):
+                except (httpx.HTTPError, SyntaxError, ValueError, KeyError, TypeError):  # XML hatası SyntaxError'dır.
                     self._failed[key] = now
             if item and now - item[0] < ttl * 5:
                 return item[1]
@@ -217,10 +226,14 @@ async def _load_group(group: str) -> dict[int, tuple[str, Satrec]]:
     return await cache.get(f"sat/{group}", 7200, lambda: _satellites(group))
 
 
+# Resmî kurumların herkese açık canlı yayını olan uydular (NORAD numarasına göre).
+LIVE_STREAMS = {25544: "https://www.nasa.gov/live/"}  # Uluslararası Uzay İstasyonu, NASA
+
+
 async def satellites(group: str) -> dict:
     now = datetime.now(timezone.utc)
     items = [
-        {"id": norad, "name": name, **place}
+        {"id": norad, "name": name, "live": LIVE_STREAMS.get(norad, ""), **place}
         for norad, (name, sat) in (await _load_group(group)).items()
         if (place := position(sat, now))
     ]
@@ -239,49 +252,96 @@ async def satellite_track(group: str, norad: int) -> list[list[float]]:
     return [[p["lat"], p["lon"]] for p in places if p]
 
 
-# --- Kameralar (yayını kurumlarca bilerek açılmış olanlar) ------------------
+# --- Depremler -------------------------------------------------------------
+
+TURKEY_BBOX = (35.8, 25.6, 42.3, 44.9)  # güney, batı, kuzey, doğu
 
 
-async def _finland_cameras() -> list[dict]:
-    data = await fetch("https://tie.digitraffic.fi/api/weathercam/v1/stations")
-    cameras = []
+def _in_turkey(lat: float, lon: float) -> bool:
+    s, w, n, e = TURKEY_BBOX
+    return s <= lat <= n and w <= lon <= e
+
+
+def _epoch_to_iso(ms: int) -> str:
+    return datetime.fromtimestamp(ms / 1000, timezone.utc).isoformat(timespec="seconds")
+
+
+async def _usgs() -> list[dict]:
+    data = await fetch("https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson")
+    quakes = []
     for f in data["features"]:
-        lon, lat = f["geometry"]["coordinates"][:2]
-        presets = [p["id"] for p in f["properties"]["presets"] if p.get("inCollection")]
-        if presets:
-            cameras.append(
-                {
-                    "id": f["id"], "lat": lat, "lon": lon,
-                    "name": f["properties"]["name"].partition("_")[2].replace("_", " "),
-                    "images": [f"https://weathercam.digitraffic.fi/{p}.jpg" for p in presets[:4]],
-                    "owner": "Fintraffic (CC BY 4.0)",
-                }
-            )  # fmt: skip
-    return cameras
+        coords = f["geometry"]["coordinates"]
+        lon, lat = coords[0], coords[1]
+        depth = coords[2] if len(coords) > 2 else None
+        p = f["properties"]
+        if lat is None or _in_turkey(lat, lon):  # Türkiye'yi AFAD daha ayrıntılı veriyor.
+            continue
+        quakes.append(
+            {
+                "id": f"usgs{f['id']}", "lat": lat, "lon": lon, "mag": p.get("mag"),
+                "place": p.get("place") or "", "depth_km": depth,
+                "time": _epoch_to_iso(p["time"]) if p.get("time") else "",
+                "url": p.get("url") or "", "source": "USGS",
+            }
+        )  # fmt: skip
+    return quakes
 
 
-async def _london_cameras() -> list[dict]:
-    cameras = []
-    for place in await fetch("https://api.tfl.gov.uk/Place/Type/JamCam"):
-        extra = {p["key"]: p["value"] for p in place["additionalProperties"]}
-        image = extra.get("imageUrl", "")
-        if extra.get("available") == "true" and image.startswith("https://s3-eu-west-1.amazonaws.com/"):
-            cameras.append(
-                {
-                    "id": place["id"], "lat": place["lat"], "lon": place["lon"],
-                    "name": place["commonName"], "images": [image],
-                    "owner": "Powered by TfL Open Data",
-                }
-            )  # fmt: skip
-    return cameras
+async def _afad() -> list[dict]:
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(hours=24)
+    fmt = "%Y-%m-%d %H:%M:%S"
+    data = await fetch(
+        "https://deprem.afad.gov.tr/apiv2/event/filter",
+        start=start.strftime(fmt), end=end.strftime(fmt), orderby="timedesc", limit=500,
+    )  # fmt: skip
+    return [
+        {
+            "id": f"afad{q['eventID']}", "lat": float(q["latitude"]), "lon": float(q["longitude"]),
+            "mag": float(q["magnitude"]), "place": q.get("location") or "",
+            "depth_km": float(q["depth"]), "time": q["date"] + "+00:00",
+            "url": "", "source": "AFAD",
+        }
+        for q in data
+    ]  # fmt: skip
 
 
-async def cameras() -> dict:
-    sources = [("fi", _finland_cameras), ("london", _london_cameras)]
-    loaded = await asyncio.gather(
-        *(cache.get(f"cam/{key}", 3600, load) for key, load in sources), return_exceptions=True
+async def earthquakes() -> dict:
+    world, turkey = await asyncio.gather(
+        cache.get("quakes/usgs", 300, _usgs),
+        cache.get("quakes/afad", 300, _afad),
+        return_exceptions=True,
     )
-    good = [x for x in loaded if not isinstance(x, BaseException)]
-    if not good:
-        raise LiveError("Kamera kaynakları şu an yanıt vermiyor")
-    return {"items": sum(good, []), "source": "Fintraffic, TfL", "refresh": 3600}
+    quakes, failed = [], []
+    for name, result in [("USGS", world), ("AFAD", turkey)]:
+        if isinstance(result, LiveError):
+            failed.append(name)
+        elif isinstance(result, BaseException):
+            raise result
+        else:
+            quakes += result
+    if len(failed) == 2:
+        raise LiveError("Deprem kaynakları şu an yanıt vermiyor")
+    quakes.sort(key=lambda q: q["time"], reverse=True)
+    return {"items": quakes, "failed": failed, "source": "USGS, AFAD", "refresh": 300}
+
+
+# --- Yağış radarı ----------------------------------------------------------
+
+
+def radar_tiles(data: dict) -> dict:
+    """RainViewer'ın son karesinden Leaflet'in kullanacağı döşeme adresini üretir."""
+    frames = data.get("radar", {}).get("past", [])
+    if not frames:
+        raise LiveError("Radar verisi yok")
+    frame = frames[-1]
+    # Biçim: {host}{path}/{boyut}/{z}/{x}/{y}/{renk}/{yumuşatma}_{kar}.png — renk 4: mavi.
+    url = f"{data['host']}{frame['path']}/256/{{z}}/{{x}}/{{y}}/4/1_1.png"
+    return {"url": url, "time": _epoch_to_iso(frame["time"] * 1000), "source": "RainViewer", "refresh": 300}
+
+
+async def radar() -> dict:
+    data = await cache.get(
+        "radar", 180, lambda: fetch("https://api.rainviewer.com/public/weather-maps.json")
+    )
+    return radar_tiles(data)

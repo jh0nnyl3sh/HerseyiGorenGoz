@@ -86,6 +86,21 @@ addEventListener("pointermove", event => {
 });
 
 $("search-form").addEventListener("submit", event => { event.preventDefault(); search($("target").value); });
+$("scan-me").addEventListener("click", async () => {
+  const button = $("scan-me");
+  button.disabled = true;
+  const previous = button.textContent;
+  button.textContent = "Genel IP alınıyor…";
+  try {
+    const { ip } = await getJson("/api/myip");
+    search(ip);
+  } catch (error) {
+    $("search-output").replaceChildren(el("p", { className: "error" }, error.message));
+  } finally {
+    button.disabled = false;
+    button.textContent = previous;
+  }
+});
 addEventListener("hashchange", showView);
 initFootprint();
 showView();

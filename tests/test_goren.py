@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from goren import core, footprint, history, live
+from goren import cameras, config, core, footprint, history, live
 from goren.core import Finding, Module, ModuleError, run_module
 from goren.modules.email import parse_breaches
 from goren.modules.phone import phone
@@ -250,3 +250,136 @@ def test_cache_serves_stale_data_and_backs_off():
         assert len(calls) == 2  # Hata veren kaynak hemen yeniden denenmez.
 
     asyncio.run(go())
+
+
+def test_cameras_at_same_place_are_merged():
+    a = cameras.camera("1", 49.1, -122.4, "Doğu", "x", ["a"])
+    b = cameras.camera("2", 49.1, -122.4, "Batı", "x", ["b"])
+    c = cameras.camera("3", 49.2, -122.4, "Uzak", "x", ["c"])
+    assert [x["images"] for x in cameras.merge([a, b, c])] == [["a", "b"], ["c"]]
+
+
+def test_one_broken_camera_source_does_not_hide_others(monkeypatch):
+    async def good():
+        return [cameras.camera("1", 1, 2, "A", "x", ["a"])]
+
+    async def bad():
+        raise httpx.ConnectError("yok")
+
+    monkeypatch.setattr(cameras, "cache", live.Cache())
+    monkeypatch.setattr(cameras, "SOURCES", {"İyi": (good, 60), "Bozuk": (bad, 60)})
+    data = asyncio.run(cameras.public_cameras())
+    assert len(data["items"]) == 1
+    assert data["failed"] == ["Bozuk"]
+
+
+def test_config_reads_env_file(tmp_path, monkeypatch):
+    monkeypatch.delenv("WINDY_API_KEY", raising=False)
+    monkeypatch.setattr(config, "ENV_FILE", tmp_path / ".env")
+    assert config.get("WINDY_API_KEY") == ""
+    config.ENV_FILE.write_text("# not\nWINDY_API_KEY = 'abc=1'\n", encoding="utf-8-sig")
+    assert config.get("WINDY_API_KEY") == "abc=1"
+
+
+def test_windy(monkeypatch):
+    """Belgelenen yanıt biçimiyle; gerçek anahtar gerektirmez."""
+    seen = []
+
+    def handler(request):
+        seen.append(request)
+        if request.headers["x-windy-api-key"] != "iyi":
+            return httpx.Response(403, json={})
+        cam = {
+            "webcamId": 5, "title": "Kız Kulesi", "status": "active",
+            "images": {"current": {"preview": "https://images.windy.com/5.jpg?token=x"}},
+            "location": {"latitude": 41.02, "longitude": 29.0},
+            "urls": {"detail": "https://windy.com/webcams/5"},
+        }  # fmt: skip
+        return httpx.Response(200, json={"total": 2, "webcams": [cam, cam | {"status": "disabled"}]})
+
+    client = httpx.AsyncClient
+    monkeypatch.setattr(
+        cameras.httpx, "AsyncClient", lambda **k: client(transport=httpx.MockTransport(handler), **k)
+    )
+    monkeypatch.setattr(cameras, "cache", live.Cache())
+    key = ""
+    monkeypatch.setattr(config, "get", lambda name: key)
+    area = (40.55, 28.33, 41.31, 29.99)
+    assert asyncio.run(cameras.windy(*area))["missing_key"]
+    assert not seen
+    key = "iyi"
+    (item,) = asyncio.run(cameras.windy(*area))["items"]
+    assert (item["name"], item["page"]) == ("Kız Kulesi", "https://windy.com/webcams/5")
+    assert seen[0].url.params["bbox"] == "41.4,30.0,40.4,28.2"  # kuzey, doğu, güney, batı
+    key = "gecersiz"
+    monkeypatch.setattr(cameras, "cache", live.Cache())
+    with pytest.raises(live.LiveError, match="anahtarı"):
+        asyncio.run(cameras.windy(*area))
+
+
+def test_iss_gets_official_live_stream(monkeypatch):
+    sat = live.Satrec()
+    live.omm.initialize(sat, {
+        "OBJECT_ID": "1998-067A", "EPOCH": "2026-01-01T00:00:00.000000", "MEAN_MOTION": 15.5,
+        "ECCENTRICITY": 0.0006, "INCLINATION": 51.6, "RA_OF_ASC_NODE": 90, "ARG_OF_PERICENTER": 150,
+        "MEAN_ANOMALY": 200, "EPHEMERIS_TYPE": 0, "CLASSIFICATION_TYPE": "U", "NORAD_CAT_ID": 25544,
+        "ELEMENT_SET_NO": 1, "REV_AT_EPOCH": 1, "BSTAR": 0, "MEAN_MOTION_DOT": 0, "MEAN_MOTION_DDOT": 0,
+    })  # fmt: skip
+
+    async def fake_group(group):
+        return {25544: ("ISS (ZARYA)", sat), 99999: ("BAŞKA UYDU", sat)}
+
+    monkeypatch.setattr(live, "_load_group", fake_group)
+    items = {i["name"]: i for i in asyncio.run(live.satellites("stations"))["items"]}
+    assert items["ISS (ZARYA)"]["live"].startswith("https://www.nasa.gov/")
+    assert items["BAŞKA UYDU"]["live"] == ""
+
+
+def test_internetdb_warns_about_exposed_camera():
+    from goren.modules.internetdb import camera_warning, parse_internetdb
+    assert camera_warning({"ports": [80, 443]}) is None
+    warn = camera_warning({"ports": [80, 554], "cpes": ["cpe:/a:hikvision:firmware"], "tags": []})
+    assert warn.status == "breach" and "554" in warn.detail and "hikvision" in warn.detail
+    # Uyarı sonuç listesinin başında gelir.
+    assert parse_internetdb({"ports": [554]})[0].type == "Kamera açık olabilir"
+
+
+def test_usgs_skips_turkey_and_normalizes_time():
+    from goren import live
+    feature = lambda eid, lon, lat: {
+        "id": eid, "properties": {"mag": 5.0, "place": "X", "time": 1797957479594, "url": "u"},
+        "geometry": {"coordinates": [lon, lat, 10]},
+    }  # fmt: skip
+    monkey = {"features": [feature("a", 67.6, -1.3), feature("b", 35.0, 39.0)]}  # ikincisi Türkiye
+
+    async def fake(url, **k):
+        return monkey
+
+    import goren.live as L
+    orig = L.fetch
+    L.fetch = fake
+    try:
+        quakes = asyncio.run(L._usgs())
+    finally:
+        L.fetch = orig
+    assert [q["id"] for q in quakes] == ["usgsa"]
+    assert quakes[0]["time"].endswith("+00:00") and quakes[0]["source"] == "USGS"
+
+
+def test_radar_builds_tile_url():
+    from goren import live
+    data = {"host": "https://tilecache.rainviewer.com", "radar": {"past": [
+        {"time": 1797960000, "path": "/v2/radar/abc"}, {"time": 1797960600, "path": "/v2/radar/def"}]}}
+    frame = live.radar_tiles(data)
+    assert frame["url"] == "https://tilecache.rainviewer.com/v2/radar/def/256/{z}/{x}/{y}/4/1_1.png"
+    with pytest.raises(live.LiveError):
+        live.radar_tiles({"host": "h", "radar": {"past": []}})
+
+
+def test_myip_endpoint(web, monkeypatch):
+    async def fake_fetch(url, **params):
+        assert "ipify" in url
+        return {"ip": "203.0.113.9"}
+
+    monkeypatch.setattr(live, "fetch", fake_fetch)
+    assert web.get("/api/myip").json() == {"ip": "203.0.113.9"}

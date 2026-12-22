@@ -11,7 +11,7 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 import goren.modules  # noqa: F401  (modülleri kaydeder)
-from goren import footprint, history, live
+from goren import cameras, footprint, history, live
 from goren.core import modules_for, scan_stream
 from goren.targets import parse_target
 
@@ -23,7 +23,9 @@ CSP = "; ".join(
         "default-src 'self'",
         "style-src 'self' 'unsafe-inline'",
         "img-src 'self' data: https://tile.openstreetmap.org https://weathercam.digitraffic.fi"
-        " https://s3-eu-west-1.amazonaws.com",
+        " https://s3-eu-west-1.amazonaws.com https://trafficnz.info https://www.drivebc.ca"
+        " https://tdcctv.data.one.gov.hk https://www.vegagerdin.is https://images.data.gov.sg"
+        " https://*.windy.com https://tilecache.rainviewer.com",
         "connect-src 'self' https://api.pwnedpasswords.com",
         "object-src 'none'",
         "base-uri 'none'",
@@ -157,4 +159,34 @@ async def api_track(group: str, norad: int):
 
 @app.get("/api/live/cameras")
 async def api_cameras():
-    return await live.cameras()
+    return await cameras.public_cameras()
+
+
+@app.get("/api/live/windy")
+async def api_windy(
+    south: float = Query(ge=-90, le=90),
+    west: float = Query(ge=-180, le=180),
+    north: float = Query(ge=-90, le=90),
+    east: float = Query(ge=-180, le=180),
+):
+    return await cameras.windy(south, west, north, east)
+
+
+@app.get("/api/live/earthquakes")
+async def api_earthquakes():
+    return await live.earthquakes()
+
+
+@app.get("/api/live/radar")
+async def api_radar():
+    return await live.radar()
+
+
+@app.get("/api/myip")
+async def api_myip():
+    """Kullanıcının genel IP adresi. Yalnızca kendi bağlantısını taraması için; kaydedilmez."""
+    try:
+        data = await live.fetch("https://api.ipify.org", format="json")
+    except Exception:
+        raise HTTPException(502, "Genel IP adresi alınamadı") from None
+    return {"ip": data["ip"]}

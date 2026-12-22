@@ -40,6 +40,9 @@ python -m venv .venv
 
 Ardından tarayıcıda **http://127.0.0.1:8000** adresini aç.
 
+> [!TIP]
+> Dünya geneli Windy kameraları için (isteğe bağlı) ücretsiz bir [Windy anahtarı](https://api.windy.com/keys) alıp `.env.example` dosyasını `.env` adıyla kopyala ve anahtarı içine yaz. Anahtar olmadan diğer tüm kaynaklar çalışır.
+
 ## Neler yapıyor
 
 ### 🔎 Ara
@@ -51,6 +54,8 @@ Ardından tarayıcıda **http://127.0.0.1:8000** adresini aç.
 | **Telefon** | Ülke, bölge, hat türü, ilk operatör |
 | **Domain** | DNS, kayıt bilgisi (RDAP/WHOIS), alt alan adları |
 | **IP** | Açık portlar, olası CVE'ler, ters DNS, IP bloğunun sahibi |
+
+**Kendi bağlantını tara:** Ara ekranındaki düğme, genel IP'ni kontrol edip kameran ya da bir cihazın internete açık kalmış mı diye uyarır.
 
 Bulunan IP ve sunucuları ilişki grafiğinde tıklayıp taramayı genişletebilirsin.
 
@@ -66,9 +71,13 @@ Bulunan IP ve sunucuları ilişki grafiğinde tıklayıp taramayı genişletebil
 | Katman | Kapsam |
 |---|---|
 | Uçaklar | Dünya geneli |
-| Uydular | Dünya geneli, yörünge çizgisiyle |
+| Uydular | Dünya geneli, yörünge çizgisiyle (ISS'in NASA canlı yayını bağlantısıyla) |
 | Gemiler | Baltık Denizi |
-| Yol kameraları | Londra ve Finlandiya, yalnızca kurumların kendi yayınları |
+| Yol/şehir kameraları | Türkiye (resmî sayfalar), İzmir, Londra, Finlandiya, Kanada, Hong Kong, İzlanda, Singapur, Yeni Zelanda; isteğe bağlı Windy ile dünya geneli |
+| Depremler | Son 24 saat: dünya (USGS) ve Türkiye (AFAD) |
+| Yağış radarı | Dünya geneli (RainViewer) |
+
+Kameralarda yalnızca kurumların **bilerek yayınladığı** görüntüler gösterilir; başkalarının özel kameraları eklenmez.
 
 ### 🕘 Geçmiş
 
@@ -94,7 +103,8 @@ Eski taramaları saklar, aynı hedefte son taramadan beri neyin değiştiğini g
 | Kullanıcı adı | Yüzlerce siteye, senin IP adresinden |
 | Domain | DNS, rdap.org, crt.sh, Cert Spotter |
 | IP | DNS, rdap.org, Shodan InternetDB |
-| Harita | Baktığın bölge adsb.lol ve OpenStreetMap'e |
+| Kendi bağlantım | Genel IP api.ipify.org'dan alınır, sonra yukarıdaki IP taramasının aynısı çalışır |
+| Harita | Baktığın bölge adsb.lol, OpenStreetMap, RainViewer'a; depremler USGS/AFAD'a |
 
 > [!NOTE]
 > Sitedeki taramalar yalnızca bilgisayarındaki `gecmis.db` dosyasında durur. Bu dosya kişisel
@@ -150,6 +160,11 @@ curl.exe -o goren/data/jdm-sites.json https://raw.githubusercontent.com/jdm-cont
 ## Teşekkürler
 
 [WhatsMyName](https://github.com/WebBreacher/WhatsMyName) (CC BY-SA 4.0) ·
+[USGS](https://earthquake.usgs.gov) ·
+[AFAD](https://deprem.afad.gov.tr) ·
+[RainViewer](https://www.rainviewer.com) ·
+[NASA](https://www.nasa.gov/live/) ·
+[Windy](https://api.windy.com/webcams) ·
 [JustDeleteMe](https://github.com/jdm-contrib/jdm) (MIT) ·
 [XposedOrNot](https://xposedornot.com) ·
 [Pwned Passwords](https://haveibeenpwned.com/Passwords) ·
